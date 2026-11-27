@@ -53,7 +53,7 @@ linux {
     HEADERS += \
     serial_port/J2534_linux.h
     HEADERS += \
-    serial_port/J2534_tatrix_linux.h \
+    serial_port/J2534_tactrix_linux.h \
 }
 
 FORMS += \
