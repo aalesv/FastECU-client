@@ -9,6 +9,12 @@ SerialPortActionsDirect::SerialPortActionsDirect(QObject *parent)
     , serial(new QSerialPort(this))
 {
     j2534 = new J2534();
+#if defined Q_OS_UNIX
+    QObject::connect(j2534, &J2534::LOG_E, this, &SerialPortActionsDirect::LOG_E);
+    QObject::connect(j2534, &J2534::LOG_W, this, &SerialPortActionsDirect::LOG_W);
+    QObject::connect(j2534, &J2534::LOG_I, this, &SerialPortActionsDirect::LOG_I);
+    QObject::connect(j2534, &J2534::LOG_D, this, &SerialPortActionsDirect::LOG_D);
+#endif
 }
 
 SerialPortActionsDirect::~SerialPortActionsDirect()
@@ -31,7 +37,9 @@ bool SerialPortActionsDirect::is_serial_port_open()
 
 bool SerialPortActionsDirect::set_kline_timings(uint32_t parameter, int value)
 {
-    _P1_MAX = value;
+    // Only P1_MAX is adjustable on the direct (non-J2534) serial path
+    if (parameter == SERIAL_P1_MAX)
+        _P1_MAX = value;
     return STATUS_SUCCESS;
 }
 
@@ -377,7 +385,7 @@ QStringList SerialPortActionsDirect::check_serial_ports()
 #if defined(_WIN32) || defined(WIN32) || defined (_WIN64) || defined (WIN64)
     QStringList j2534_interfaces;
     installed_drivers = getAllJ2534DriversNames();
-    for (const QString installed_vendor : installed_drivers.keys())
+    for (const QString &installed_vendor : installed_drivers.keys())
     {
         j2534_interfaces.append(installed_vendor);
     }
@@ -394,7 +402,6 @@ QStringList SerialPortActionsDirect::check_serial_ports()
     #else
         #define REGISTRY_FORMAT QSettings::Registry32Format
     #endif
-
 //Find first connected device
 //TODO find all devices
 QStringList SerialPortActionsDirect::check_j2534_devices(QMap<QString, QString> installed_drivers)
@@ -556,20 +563,17 @@ QString SerialPortActionsDirect::open_serial_port()
                 qRegisterMetaType<QSerialPort::SerialPortError>();
                 connect(serial, SIGNAL(errorOccurred(QSerialPort::SerialPortError)), this, SLOT(handle_error(QSerialPort::SerialPortError)));
 
-                //send_log_window_message("Serial port '" + serialPort + "' is open at baudrate " + serialPortBaudRate, true, true);
                 emit LOG_D("Serial port '" + serial_port + "' is open at baudrate " + serial_port_baudrate, true, true);
                 return openedSerialPort;
             }
             else
             {
-                //sendLogWindowMessage("Couldn't open serial port '" + serialPort + "'";
                 emit LOG_E("Couldn't open serial port '" + serial_port + "'", true, true);
                 return NULL;
             }
 
         }
         else{
-            //sendLogWindowMessage("Serial port '" + serialPort + "' is already opened";
             emit LOG_D("Serial port '" + serial_port + "' is already opened", true, true);
             return openedSerialPort;
         }
@@ -642,6 +646,12 @@ void SerialPortActionsDirect::close_j2534_serial_port()
     delay(100);
     j2534 = new J2534();
     j2534->setDllName(dllName);
+#if defined Q_OS_UNIX
+    QObject::connect(j2534, &J2534::LOG_E, this, &SerialPortActionsDirect::LOG_E);
+    QObject::connect(j2534, &J2534::LOG_W, this, &SerialPortActionsDirect::LOG_W);
+    QObject::connect(j2534, &J2534::LOG_I, this, &SerialPortActionsDirect::LOG_I);
+    QObject::connect(j2534, &J2534::LOG_D, this, &SerialPortActionsDirect::LOG_D);
+#endif
 }
 
 QByteArray SerialPortActionsDirect::set_error()
@@ -895,7 +905,7 @@ QByteArray SerialPortActionsDirect::append_ssm_header(QByteArray output)
 
     output.append(chk_sum);
 
-    //emit LOG_D("Generated iso9141 message: " + parse_message_to_hex(output), true, true);
+    //LOG_D("Generated iso9141 message: " + parse_message_to_hex(output), true, true);
 
     return output;
 }
@@ -903,7 +913,6 @@ QByteArray SerialPortActionsDirect::append_ssm_header(QByteArray output)
 QByteArray SerialPortActionsDirect::append_iso9141_header(QByteArray output)
 {
     uint8_t chk_sum = 0;
-    uint8_t msglength = output.length();
 
     output.insert(0, kline_startbyte);
     output.insert(1, kline_target_id);
@@ -939,7 +948,7 @@ QByteArray SerialPortActionsDirect::append_iso14230_header(QByteArray output)
 
     output.append(chk_sum);
 
-    //emit LOG_D("Generated iso14230 message: " + parse_message_to_hex(output), true, true);
+    //LOG_D("Generated iso14230 message: " + parse_message_to_hex(output), true, true);
 
     return output;
 }
@@ -1036,6 +1045,9 @@ bool SerialPortActionsDirect::get_is_tx_done()
 {
 #if defined Q_OS_UNIX
     return j2534->get_is_tx_done();
+#else
+    // The Windows J2534 DLL has no TX-done flag; report done so callers never wait on it
+    return true;
 #endif
 }
 
@@ -1097,7 +1109,7 @@ int SerialPortActionsDirect::set_j2534_ioctl(unsigned long parameter, int value)
     }
     else
     {
-        //emit LOG_D("Set timings OK");
+        //emit LOG_D("Set timings OK";
     }
 
     return STATUS_SUCCESS;
@@ -1155,13 +1167,14 @@ bool SerialPortActionsDirect::get_serial_num(char* serial)
     {
         unsigned int length;
         unsigned char data[256];
-    } outbuf;
+    } outbuf = {};
 
     inbuf.length = 2;
     inbuf.svcid = 5; // info
     inbuf.infosvcid = 1; // serial
 
-    outbuf.length = sizeof(outbuf.data);
+    Q_UNUSED(inbuf) // kept for the disabled vendor serial-number IOCTL below
+    outbuf.length = sizeof(outbuf.data) - 1;
 /*
     if (j2534->PassThruIoctl(devID,TX_IOCTL_APP_SERVICE,&inbuf,&outbuf))
     {
@@ -1205,14 +1218,16 @@ int SerialPortActionsDirect::init_j2534_connection()
     }
     else
     {
-        //emit LOG_D("INIT: J2534 opened with devID: " + QString::number(devID), true, true);
+#if defined Q_OS_UNIX
+        emit LOG_D("INIT: J2534 opened with devID: " + QString::number(devID), true, true);
+#endif
     }
 
     // Get J2534 adapter and driver version numbers
-    char strApiVersion[256];
-    char strDllVersion[256];
-    char strFirmwareVersion[256];
-    char strSerial[256];
+    char strApiVersion[256] = {};
+    char strDllVersion[256] = {};
+    char strFirmwareVersion[256] = {};
+    char strSerial[256] = {};
 
     if (j2534->PassThruReadVersion(strApiVersion, strDllVersion, strFirmwareVersion, devID))
     {
@@ -1226,10 +1241,6 @@ int SerialPortActionsDirect::init_j2534_connection()
         return STATUS_ERROR;
     }
 
-    strApiVersion[strlen(strApiVersion)-1] = '\0';
-    strDllVersion[strlen(strDllVersion)-1] = '\0';
-    strFirmwareVersion[strlen(strFirmwareVersion)-1] = '\0';
-    strSerial[strlen(strSerial)-1] = '\0';
     emit LOG_D("J2534 API Version: " + QString(strApiVersion), true, true);
     emit LOG_D("J2534 DLL Version: " + QString(strDllVersion), true, true);
     emit LOG_D("Device Firmware Version: " + QString(strFirmwareVersion), true, true);
@@ -1356,7 +1367,7 @@ int SerialPortActionsDirect::set_j2534_can_timings()
     }
     else
     {
-        //emit LOG_D("Set timings OK");
+        //emit LOG_D("Set timings OK";
     }
 
     return STATUS_SUCCESS;
@@ -1547,7 +1558,7 @@ int SerialPortActionsDirect::set_j2534_iso9141_timings()
         }
         else
         {
-            //emit LOG_D("Set timings OK");
+            //emit LOG_D("Set timings OK";
         }
     }
 
@@ -1580,7 +1591,7 @@ int SerialPortActionsDirect::set_j2534_iso9141_filters()
     }
     else
     {
-        //emit LOG_D("Set filters OK");
+        //emit LOG_D("Set filters OK";
     }
     //j2534->PassThruSetProgrammingVoltage(devID, J1962_PIN_9, 5000);
 

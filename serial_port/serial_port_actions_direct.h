@@ -45,6 +45,7 @@ public:
     bool serialPortAvailable = false;
     bool setRequestToSend = true;
     bool setDataTerminalReady = true;
+    bool signalToReadBattVoltage = false;
 
     bool add_ssm_header = false;
     bool add_iso9141_header = false;
@@ -68,7 +69,7 @@ public:
     uint16_t serial_read_timeout = 2000;
     uint16_t serial_read_extra_short_timeout = 50;
     uint16_t serial_read_short_timeout = 200;
-    uint16_t serial_read_medium_timeout = 400;
+    uint16_t serial_read_medium_timeout = 500;
     uint16_t serial_read_long_timeout = 800;
     uint16_t serial_read_extra_long_timeout = 3000;
 
@@ -155,6 +156,7 @@ private:
 #define ARRAYSIZE(A) (sizeof(A)/sizeof((A)[0]))
 #endif
 
+//    QByteArray transferred_rom;  // Переменная для хранения переданного ROM// ...
     long PassThruOpen(const void *pName, unsigned long *pDeviceID);
     long PassThruClose(unsigned long DeviceID);
     long PassThruConnect(unsigned long DeviceID, unsigned long ProtocolID, unsigned long Flags, unsigned long Baudrate, unsigned long *pChannelID);
@@ -175,7 +177,6 @@ private:
     int unset_j2534_can();
     unsigned long can_id_flag();
     int set_j2534_can_filters();
-    //    int set_j2534_stmin_tx();
     int set_j2534_can_timings();
     int set_j2534_iso9141();
     int set_j2534_iso9141_filters();
@@ -201,7 +202,7 @@ private:
     QSerialPort *serial;
 
     unsigned int baudrate = 4800;
-    unsigned long devID;
+    unsigned long devID = 0;
     unsigned long chanID;
     unsigned long flags;
     unsigned int parity = NO_PARITY;
@@ -241,10 +242,6 @@ private:
     int write_j2534_data(QByteArray output);
     QByteArray read_j2534_data(unsigned long timeout);
     QString parse_message_to_hex(QByteArray received);
-
-    /*public slots:
-    QStringList check_serial_ports();
-    QString open_serial_port();*/
 
 #ifdef WIN32
     QMap<QString, QString> getAllJ2534DriversNames();

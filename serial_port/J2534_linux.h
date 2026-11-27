@@ -17,6 +17,12 @@ class J2534 : public QWidget
 {
     Q_OBJECT
 
+signals:
+    void LOG_E(QString message, bool timestamp, bool linefeed);
+    void LOG_W(QString message, bool timestamp, bool linefeed);
+    void LOG_I(QString message, bool timestamp, bool linefeed);
+    void LOG_D(QString message, bool timestamp, bool linefeed);
+
 public:
     explicit J2534();
     ~J2534();
@@ -30,8 +36,8 @@ public:
     bool is_serial_port_open();
 
     bool init() { return true; };
-    void setDllName(const char* name) {}; // For Win/Linux compatibility only
-    void getDllName(char* name) {}; // For Win/Linux compatibility only
+    void setDllName(const char* /*name*/) {}; // For Win/Linux compatibility only
+    void getDllName(char* /*name*/) {}; // For Win/Linux compatibility only
     void debug(bool enable) { debugMode = enable; };
 
     long PassThruOpen(const void *pName, unsigned long *pDeviceID);
@@ -68,7 +74,7 @@ private:
     uint16_t serial_read_timeout = 2000;
     uint16_t serial_read_extra_short_timeout = 50;
     uint16_t serial_read_short_timeout = 200;
-    uint16_t serial_read_medium_timeout = 400;
+    uint16_t serial_read_medium_timeout = 500;
     uint16_t serial_read_long_timeout = 800;
     uint16_t serial_read_extra_long_timeout = 3000;
 
